@@ -273,12 +273,15 @@ body.hasbar .toast{bottom:170px}
   <div class="f"><span class="lbl">もう読んだ？</span>
     <div class="seg" id="mRead"><button type="button" data-rd="read">既読</button><button type="button" data-rd="unread" class="on">未読</button></div>
     <p class="hint">貼り付けた作品にまとめて付きます。行の中に「既読」「未読」と書けば、その行だけ変えられます。</p></div>
-  <div class="f"><label for="mTxt">1行に1作品ずつ貼り付け</label>
-    <textarea id="mTxt" style="font-family:inherit;font-size:16px" placeholder="CRAYMORE 全27巻
-鬼滅の刃 全23巻中20巻
-賭けから始まるサヨナラの恋 既刊5巻中3巻
-葬送のフリーレン 1-5 既読"></textarea>
-    <p class="hint">「全27巻」→ 完結・27巻全部持っている。「全27巻中26巻」→ 完結・1〜26巻を持っている。「既刊5巻中3巻」→ 連載中・1〜3巻を持っている。「1-5」のように巻だけ書いてもOK。完結・既刊は書かなければ後から設定できます。登録済みの作品には巻だけ書き足します。</p></div>
+  <div class="f"><label for="mTxt">作者名の下に、作品を「・」で並べて貼り付け</label>
+    <textarea id="mTxt" style="font-family:inherit;font-size:16px;min-height:200px" placeholder="作者A
+・作品タイトル1
+・作品タイトル2
+・シリーズ作品 全6巻
+作者B
+・作品タイトル3
+・シリーズ作品2 全4巻中2巻"></textarea>
+    <p class="hint">「・」のない行が作者名、「・」で始まる行がその作者の作品になります（「-」「*」でもOK）。巻数を書かない作品は<b>全1巻</b>（完結・1巻を持っている）で登録します。シリーズものは「全6巻」（全部持っている）、「全6巻中3巻」（1〜3巻を持っている）、「1-3」のように書けます。「連載中」と書けば連載中になります。登録済みの作品には巻だけ書き足します。</p></div>
   <div id="mPrev" class="mprev"></div>
   <div class="acts"><span class="sp"></span>
     <button class="btn ghost" id="mClose">閉じる</button>
@@ -659,15 +662,21 @@ $('#sort').addEventListener('change',()=>{try{localStorage.setItem(K+'-sort',$('
 // backup
 const json=()=>JSON.stringify({books,tiers},null,1);
 // まとめて登録
+const BUL=/^[・•\-\*＊‐–—○●◆◇■□☆★✓✔]\s*/;
 function parseLines(txt){
-  const map=new Map();
-  for(let line of txt.split(/\r?\n/)){
-    line=line.normalize('NFKC').replace(/\s+/g,' ').trim();if(!line)continue;
+  const map=new Map(),rows=txt.split(/\r?\n/).map(l=>l.normalize('NFKC').replace(/\s+/g,' ').trim()).filter(Boolean);
+  const authorMode=rows.some(l=>BUL.test(l));let curAuthor='';
+  for(let line of rows){
+    if(authorMode){
+      if(!BUL.test(line)){curAuthor=line.replace(/^(作者|著者|作家|サークル)\s*[:：]\s*/,'').replace(/\s*[:：]$/,'').trim();continue}
+      line=line.replace(BUL,'').trim();if(!line)continue;
+    }
     let status='',latest=0,vols=[],full=false,rf='';
-    if(/未読/.test(line)){rf='unread';line=line.replace(/未読/g,' ')}
-    if(/既読|読了/.test(line)){rf='read';line=line.replace(/既読|読了/g,' ')}
-    if(/完結/.test(line)){status='完結';line=line.replace(/完結(済み?)?/g,' ')}
-    if(/連載中?/.test(line)){status=status||'連載中';line=line.replace(/連載中?/g,' ')}
+    const TK=w=>new RegExp('(^|\\s)(?:'+w+')(?=\\s|$)','g');
+    if(TK('未読').test(line)){rf='unread';line=line.replace(TK('未読'),' ')}
+    if(TK('既読|読了').test(line)){rf='read';line=line.replace(TK('既読|読了'),' ')}
+    if(TK('完結済み?|完結').test(line)){status='完結';line=line.replace(TK('完結済み?|完結'),' ')}
+    if(TK('連載中').test(line)){status=status||'連載中';line=line.replace(TK('連載中'),' ')}
     line=line.replace(/(全|既刊)\s*(\d+)\s*巻?\s*中\s*(\d+)\s*巻?(?:\s*[-~〜～ー－―]\s*(\d+)\s*巻?)?/,(m,w,n,a,z)=>{
       latest=+n;if(w==='全'&&!status)status='完結';const lo=z?+a:1,hi=z?+z:+a;for(let v=Math.min(lo,hi);v<=Math.max(lo,hi)&&v<2000;v++)vols.push(v);return' '});
     line=line.replace(/(全|既刊)\s*(\d+)\s*巻?/,(m,w,n)=>{latest=+n;if(w==='全'){full=true;if(!status)status='完結'}return' '}).trim();
@@ -675,8 +684,9 @@ function parseLines(txt){
     if(m&&m[1].trim()){const a=+m[2],z=+m[3];for(let v=Math.min(a,z);v<=Math.max(a,z)&&v<2000;v++)vols.push(v);line=m[1]}
     else if(!vols.length&&(m=line.match(/^(.*?)\s*[(（]\s*(\d+)\s*[)）]$/))||(m=line.match(/^(.*?)\s*第?\s*(\d+)\s*巻$/))||(m=line.match(/^(.*\S)\s+(\d+)$/))){if(m[1].trim()){vols.push(+m[2]);line=m[1]}}
     if(!vols.length&&full)for(let v=1;v<=latest&&v<2000;v++)vols.push(v);
+    if(!vols.length&&!latest){vols=[1];if(status!=='連載中'){latest=1;status='完結'}}
     const title=line.replace(/[\s:：\-・]+$/,'').trim();if(!title)continue;
-    const k=norm(title),e=map.get(k)||{title,vols:new Set(),status:'',latest:0,rf:''};if(rf)e.rf=rf;
+    const k=norm(title),e=map.get(k)||{title,vols:new Set(),status:'',latest:0,rf:'',author:''};if(rf)e.rf=rf;if(curAuthor)e.author=curAuthor;
     vols.forEach(v=>e.vols.add(v));if(status)e.status=status;if(latest)e.latest=Math.max(e.latest,latest);map.set(k,e);
   }
   return [...map.values()].map(e=>{const ex=books.find(b=>norm(b.title)===norm(e.title)),own=ex?owned(ex):new Set();
@@ -685,7 +695,7 @@ function parseLines(txt){
 function mPreview(){
   const list=parseLines($('#mTxt').value),nw=list.filter(e=>!e.ex).length,def=$('#mRead .on').dataset.rd;
   $('#mGo').disabled=!list.length;
-  $('#mPrev').innerHTML=list.length?`<p class="sum">新規 ${nw}作品・登録済みに追加 ${list.length-nw}作品</p>`+list.map(e=>`<div><em class="${e.ex?'':'nw'}">${e.ex?'追加':'新規'}</em><b>${esc(e.title)}</b><small>${e.add.length?esc(ranges(new Set(e.add)))+'巻':e.ex?'追加する巻なし':'巻なし'}${e.status?'・'+e.status:''}${e.latest?'・'+(e.status==='完結'?'全':'既刊')+e.latest+'巻':''}・${(e.rf||def)==='read'?'既読':'未読'}</small></div>`).join(''):'';
+  $('#mPrev').innerHTML=list.length?`<p class="sum">新規 ${nw}作品・登録済みに追加 ${list.length-nw}作品</p>`+list.map(e=>`<div><em class="${e.ex?'':'nw'}">${e.ex?'追加':'新規'}</em><b>${esc(e.title)}</b><small>${e.author?esc(e.author)+'・':''}${e.add.length?esc(ranges(new Set(e.add)))+'巻':e.ex?'追加する巻なし':'巻なし'}${e.status?'・'+e.status:''}${e.latest?'・'+(e.status==='完結'?'全':'既刊')+e.latest+'巻':''}・${(e.rf||def)==='read'?'既読':'未読'}</small></div>`).join(''):'';
 }
 $('#bulk').onclick=()=>{const cur=$('#mApp').value;$('#mApp').innerHTML=allApps().map(a=>`<option${a===cur?' selected':''}>${esc(a)}</option>`).join('');mPreview();$('#ovM').classList.add('on');setTimeout(()=>$('#mTxt').focus(),50)};
 $('#mTxt').addEventListener('input',mPreview);
@@ -698,7 +708,8 @@ $('#mGo').onclick=()=>{
   const toPur=vs=>{const r=[];for(const v of vs){const l=r.at(-1);if(l&&l.to===v-1)l.to=v;else r.push({app,from:v,to:v})}return r};
   for(const e of list){
     let b=e.ex;
-    if(!b){b={id:'m'+now.toString(36)+(n++)+Math.random().toString(36).slice(2,5),title:e.title,yomi:/^[\u3041-\u30ff\u30fc\s・]+$/.test(e.title)?hira(e.title):'',author:'',status:'連載中',latest:'',read:0,page:'',rating:0,memo:'',cover:'',purchases:[]};books.push(b)}
+    if(!b){b={id:'m'+now.toString(36)+(n++)+Math.random().toString(36).slice(2,5),title:e.title,yomi:/^[\u3041-\u30ff\u30fc\s・]+$/.test(e.title)?hira(e.title):'',author:e.author||'',status:'連載中',latest:'',read:0,page:'',rating:0,memo:'',cover:'',purchases:[]};books.push(b)}
+    if(!b.author&&e.author)b.author=e.author;
     b.purchases=[...(b.purchases||[]),...toPur(e.add)];
     if(e.status)b.status=e.status;const lt=e.latest||(e.status==='完結'&&e.vols.size?Math.max(...e.vols):0);if(lt)b.latest=Math.max(+b.latest||0,lt);
     if((e.rf||def)==='read'){const o=owned(b);b.read=o.size?Math.max(...o):0;b.page=''}b.updated=now;
