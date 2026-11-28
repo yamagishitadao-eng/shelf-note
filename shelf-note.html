@@ -115,6 +115,7 @@ h2.ttl{font:400 22px/1.2 "Dela Gothic One",sans-serif;margin:4px 0 12px}
 .mprev em{font-style:normal;font-size:12px;font-weight:700;padding:0 6px;border-radius:6px;background:var(--soft);white-space:nowrap}
 .mprev em.nw{background:var(--red);color:#fff}
 .mprev small{color:var(--mute)}
+.chk{display:flex;align-items:center;gap:8px;min-height:44px;font-size:15px}.chk input{width:22px;height:22px;min-height:0}
 .seg{display:inline-flex;border:1.5px solid var(--ink);border-radius:10px;overflow:hidden;width:max-content}
 .seg button{min-height:44px;min-width:84px;border:0;background:var(--card);font-weight:700}
 .seg button.on{background:var(--ink);color:var(--bg)}
@@ -273,15 +274,17 @@ body.hasbar .toast{bottom:170px}
   <div class="f"><span class="lbl">もう読んだ？</span>
     <div class="seg" id="mRead"><button type="button" data-rd="read">既読</button><button type="button" data-rd="unread" class="on">未読</button></div>
     <p class="hint">貼り付けた作品にまとめて付きます。行の中に「既読」「未読」と書けば、その行だけ変えられます。</p></div>
-  <div class="f"><label for="mTxt">作者名の下に、作品を「・」で並べて貼り付け</label>
-    <textarea id="mTxt" style="font-family:inherit;font-size:16px;min-height:200px" placeholder="作者A
-・作品タイトル1
-・作品タイトル2
-・シリーズ作品 全6巻
+  <div class="f"><label for="mTxt">作者名を1行書いて、その下に作品を並べる（作者ごとに空行で区切る）</label>
+    <textarea id="mTxt" style="font-family:inherit;font-size:16px;min-height:220px" placeholder="作者A
+作品タイトル1
+作品タイトル2
+シリーズ作品 全6巻
+
 作者B
-・作品タイトル3
-・シリーズ作品2 全4巻中2巻"></textarea>
-    <p class="hint">「・」のない行が作者名、「・」で始まる行がその作者の作品になります（「-」「*」でもOK）。巻数を書かない作品は<b>全1巻</b>（完結・1巻を持っている）で登録します。シリーズものは「全6巻」（全部持っている）、「全6巻中3巻」（1〜3巻を持っている）、「1-3」のように書けます。「連載中」と書けば連載中になります。登録済みの作品には巻だけ書き足します。</p></div>
+作品タイトル3
+シリーズ作品2 全4巻中2巻"></textarea>
+    <label class="chk"><input type="checkbox" id="mAuth" checked> まとまりの1行目を作者名として読む</label>
+    <p class="hint">空行で区切ったまとまりごとに、1行目が作者名、2行目からが作品になります。作者を書かないときは上のチェックを外してください（全部の行が作品になります）。巻数を書かない作品は<b>全1巻</b>（完結・1巻を持っている）で登録します。シリーズものは「全6巻」（全部持っている）、「全6巻中3巻」（1〜3巻を持っている）、「1-3」のように書けます。「連載中」と書けば連載中になります。登録済みの作品には巻だけ書き足します。</p></div>
   <div id="mPrev" class="mprev"></div>
   <div class="acts"><span class="sp"></span>
     <button class="btn ghost" id="mClose">閉じる</button>
@@ -664,13 +667,17 @@ const json=()=>JSON.stringify({books,tiers},null,1);
 // まとめて登録
 const BUL=/^[・•\-\*＊‐–—○●◆◇■□☆★✓✔]\s*/;
 function parseLines(txt){
-  const map=new Map(),rows=txt.split(/\r?\n/).map(l=>l.normalize('NFKC').replace(/\s+/g,' ').trim()).filter(Boolean);
-  const authorMode=rows.some(l=>BUL.test(l));let curAuthor='';
-  for(let line of rows){
-    if(authorMode){
-      if(!BUL.test(line)){curAuthor=line.replace(/^(作者|著者|作家|サークル)\s*[:：]\s*/,'').replace(/\s*[:：]$/,'').trim();continue}
+  const map=new Map(),raw=txt.split(/\r?\n/).map(l=>l.normalize('NFKC').replace(/\s+/g,' ').trim());
+  const bulMode=raw.some(l=>BUL.test(l)),blockMode=!bulMode&&$('#mAuth').checked;
+  const cleanA=l=>l.replace(/^(作者|著者|作家|サークル)\s*[:：]\s*/,'').replace(/\s*[:：]$/,'').trim();
+  let curAuthor='',newBlock=true;
+  for(let line of raw){
+    if(!line){newBlock=true;continue}
+    if(bulMode){
+      if(!BUL.test(line)){curAuthor=cleanA(line);continue}
       line=line.replace(BUL,'').trim();if(!line)continue;
-    }
+    }else if(blockMode&&newBlock){curAuthor=cleanA(line);newBlock=false;continue}
+    newBlock=false;
     let status='',latest=0,vols=[],full=false,rf='';
     const TK=w=>new RegExp('(^|\\s)(?:'+w+')(?=\\s|$)','g');
     if(TK('未読').test(line)){rf='unread';line=line.replace(TK('未読'),' ')}
@@ -699,6 +706,7 @@ function mPreview(){
 }
 $('#bulk').onclick=()=>{const cur=$('#mApp').value;$('#mApp').innerHTML=allApps().map(a=>`<option${a===cur?' selected':''}>${esc(a)}</option>`).join('');mPreview();$('#ovM').classList.add('on');setTimeout(()=>$('#mTxt').focus(),50)};
 $('#mTxt').addEventListener('input',mPreview);
+$('#mAuth').addEventListener('change',mPreview);
 $('#mRead').onclick=e=>{const t=e.target.closest('[data-rd]');if(!t)return;for(const x of $('#mRead').children)x.classList.toggle('on',x===t);mPreview()};
 $('#mClose').onclick=()=>$('#ovM').classList.remove('on');
 $('#ovM').onclick=e=>{if(e.target.id==='ovM')$('#ovM').classList.remove('on')};
