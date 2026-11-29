@@ -300,6 +300,7 @@ body.hasbar .toast{bottom:170px}
 作品タイトル3
 シリーズ作品2 全4巻中2巻"></textarea>
     <label class="chk"><input type="checkbox" id="mAuth" checked> まとまりの1行目を作者名として読む</label>
+    <div class="aworks" id="mWorks"></div>
     <p class="hint">空行で区切ったまとまりごとに、1行目が作者名、2行目からが作品になります。作者を書かないときは上のチェックを外してください（全部の行が作品になります）。巻数を書かない作品は<b>全1巻</b>（完結・1巻を持っている）で登録します。シリーズものは「全6巻」（全部持っている）、「全6巻中3巻」（1〜3巻を持っている）、「1-3」のように書けます。「連載中」と書けば連載中になります。登録済みの作品には巻だけ書き足します。</p></div>
   <div id="mPrev" class="mprev"></div>
   <div class="acts"><span class="sp"></span>
@@ -663,7 +664,7 @@ $('#aPick').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dat
 function drawMPick(){const c=chipList(norm($('#mAQ').value),authorList(),mShowAll,'data-mp','data-mpall');$('#mPick').innerHTML=c||(authorList().length?'<span class="hint" style="margin:0">見つかりません</span>':'<span class="hint" style="margin:0">まだ作者が登録されていません</span>')}
 $('#mAQ').addEventListener('input',()=>{mShowAll=false;drawMPick()});
 $('#mPick').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.mpall!==undefined){mShowAll=true;drawMPick();return}
-  const t=$('#mTxt'),v=t.value.replace(/\s+$/,'');t.value=(v?v+'\n\n':'')+b.dataset.mp+'\n';t.focus();t.setSelectionRange(t.value.length,t.value.length);mPreview()};
+  const t=$('#mTxt'),v=t.value.replace(/\s+$/,'');t.value=(v?v+'\n\n':'')+b.dataset.mp+'\n';t.focus();t.setSelectionRange(t.value.length,t.value.length);mPreview();drawMWorks()};
 $('#iTier').onclick=e=>{const p=e.target.closest('[data-pt]');if(!p)return;edTier=p.dataset.pt;$('#iTier').innerHTML=pickHTML(edTier)};
 $('#readAll').onclick=()=>{const m=Math.max(0,...tmp.map(p=>Math.max(+p.to||0,+p.from||0)));$('#iRead').value=m||'';$('#iPage').value=''};
 $('#ov').onclick=e=>{if(e.target.id==='ov')closeEd()};
@@ -740,8 +741,26 @@ function mPreview(){
   $('#mGo').disabled=!list.length;
   $('#mPrev').innerHTML=list.length?`<p class="sum">新規 ${nw}作品・登録済みに追加 ${list.length-nw}作品</p>`+list.map(e=>`<div><em class="${e.ex?'':'nw'}">${e.ex?'追加':'新規'}</em><b>${esc(e.title)}</b><small>${e.author?esc(e.author)+'・':''}${e.add.length?esc(ranges(new Set(e.add)))+'巻':e.ex?'追加する巻なし':'巻なし'}${e.status?'・'+e.status:''}${e.latest?'・'+(e.status==='完結'?'全':'既刊')+e.latest+'巻':''}・${(e.rf||def)==='read'?'既読':'未読'}</small></div>`).join(''):'';
 }
-$('#bulk').onclick=()=>{const cur=$('#mApp').value;$('#mApp').innerHTML=allApps().map(a=>`<option${a===cur?' selected':''}>${esc(a)}</option>`).join('');$('#mAQ').value='';mShowAll=false;drawMPick();mPreview();$('#ovM').classList.add('on');setTimeout(()=>$('#mTxt').focus(),50)};
+$('#bulk').onclick=()=>{const cur=$('#mApp').value;$('#mApp').innerHTML=allApps().map(a=>`<option${a===cur?' selected':''}>${esc(a)}</option>`).join('');$('#mAQ').value='';mShowAll=false;drawMPick();mPreview();drawMWorks();$('#ovM').classList.add('on');setTimeout(()=>$('#mTxt').focus(),50)};
 $('#mTxt').addEventListener('input',mPreview);
+// まとめて登録：今書いている作者の登録済み作品を表示
+function curBulkAuthor(){
+  const t=$('#mTxt'),txt=t.value,pos=t.selectionStart??txt.length,lines=txt.split(/\r?\n/);
+  const bul=lines.some(l=>BUL.test(l.normalize('NFKC').trim())),block=!bul&&$('#mAuth').checked;if(!bul&&!block)return'';
+  let idx=txt.slice(0,pos).split(/\r?\n/).length-1,author='',newBlock=true;
+  for(let i=0;i<lines.length&&i<=idx;i++){const l=lines[i].normalize('NFKC').replace(/\s+/g,' ').trim();
+    if(!l){newBlock=true;continue}
+    if(bul){if(!BUL.test(l))author=l}else if(newBlock){author=l;newBlock=false}else newBlock=false}
+  return author.replace(/^(作者|著者|作家|サークル)\s*[:：]\s*/,'').replace(/\s*[:：]$/,'').trim();
+}
+function drawMWorks(){
+  const a=curBulkAuthor(),q=norm(a),exact=a&&authorList().find(x=>norm(x)===q);
+  if(a&&!exact){$('#mWorks').innerHTML=`<span class="lbl">「${esc(a)}」はまだ登録されていない作者です</span>`;return}
+  const src=exact?books.filter(b=>norm(b.author)===q).sort((x,y)=>coll.compare(key(x),key(y))):books.slice().sort((x,y)=>(y.updated||0)-(x.updated||0)).slice(0,8);
+  $('#mWorks').innerHTML=src.length?`<span class="lbl">${exact?`${esc(exact)}の登録済み作品（${src.length}）`:'最近追加・更新した作品'}</span><ul>${src.map(b=>`<li><b>${esc(b.title)}</b><small>${esc(volTxt(b))}${!exact&&b.author?'・'+esc(b.author):''}</small></li>`).join('')}</ul>`:'';
+}
+['input','click','keyup','focus'].forEach(ev=>$('#mTxt').addEventListener(ev,drawMWorks));
+$('#mAuth').addEventListener('change',drawMWorks);
 $('#mAuth').addEventListener('change',mPreview);
 $('#mRead').onclick=e=>{const t=e.target.closest('[data-rd]');if(!t)return;for(const x of $('#mRead').children)x.classList.toggle('on',x===t);mPreview()};
 $('#mClose').onclick=()=>$('#ovM').classList.remove('on');
