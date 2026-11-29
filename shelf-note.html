@@ -22,6 +22,7 @@
 --own:light-dark(#151412,#f1eee8);--gap:light-dark(#f2c94c,#e0b33a);--soft:light-dark(#efece6,#2a2825)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Zen Kaku Gothic New",system-ui,sans-serif;overflow-x:clip}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
@@ -115,6 +116,17 @@ h2.ttl{font:400 22px/1.2 "Dela Gothic One",sans-serif;margin:4px 0 12px}
 .mprev em{font-style:normal;font-size:12px;font-weight:700;padding:0 6px;border-radius:6px;background:var(--soft);white-space:nowrap}
 .mprev em.nw{background:var(--red);color:#fff}
 .mprev small{color:var(--mute)}
+.apick:empty,.aworks:empty{display:none}
+.apick{display:grid;gap:4px;margin-top:4px}
+.achips{display:flex;flex-wrap:wrap;gap:6px;max-height:132px;overflow-y:auto}
+.achips button{min-height:38px;padding:4px 12px;border-radius:99px;border:1.5px solid var(--line);background:var(--card);font-size:14px;font-weight:700}
+.achips button:hover{border-color:var(--ink)}
+.achips button.more{border-style:dashed;color:var(--mute);font-weight:400}
+.aok{font-size:13px;font-weight:700;color:#2f8f4e}
+.aworks{margin-top:6px;padding:8px 10px;border-radius:10px;background:var(--soft)}
+.aworks ul{list-style:none;margin:4px 0 0;padding:0;max-height:180px;overflow-y:auto;display:grid;gap:2px}
+.aworks li{font-size:14px;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.aworks li small{color:var(--mute);font-size:12px}
 .chk{display:flex;align-items:center;gap:8px;min-height:44px;font-size:15px}.chk input{width:22px;height:22px;min-height:0}
 .seg{display:inline-flex;border:1.5px solid var(--ink);border-radius:10px;overflow:hidden;width:max-content}
 .seg button{min-height:44px;min-width:84px;border:0;background:var(--card);font-weight:700}
@@ -241,10 +253,11 @@ body.hasbar .toast{bottom:170px}
     <div class="cands" id="cvCands"></div>
     <p class="hint" id="cvHint">新しく追加するときは、タイトルを入れると自動で探します。違う表紙なら候補から選び直してください。</p>
   </div>
-  <div class="row2">
-    <div class="f"><label for="iAuthor">作者</label><input id="iAuthor" list="authorsDL"></div>
-    <div class="f"><label for="iStatus">状態</label><select id="iStatus"><option>連載中</option><option>完結</option></select></div>
-  </div>
+  <div class="f"><label for="iAuthor">作者（入力すると登録済みの作者から探せます）</label>
+    <input id="iAuthor" type="search" placeholder="作者名を入力、または下から選ぶ" autocomplete="off">
+    <div class="apick" id="aPick"></div>
+    <div class="aworks" id="aWorks"></div></div>
+  <div class="f"><label for="iStatus">状態</label><select id="iStatus"><option>連載中</option><option>完結</option></select></div>
   <div class="row2">
     <div class="f"><span class="lbl">評価</span><div class="rate" id="iRate"></div></div>
     <div class="f"><label for="iLatest">既刊（最新巻）</label><input id="iLatest" type="number" min="0" inputmode="numeric" placeholder="例: 14"></div>
@@ -274,6 +287,9 @@ body.hasbar .toast{bottom:170px}
   <div class="f"><span class="lbl">もう読んだ？</span>
     <div class="seg" id="mRead"><button type="button" data-rd="read">既読</button><button type="button" data-rd="unread" class="on">未読</button></div>
     <p class="hint">貼り付けた作品にまとめて付きます。行の中に「既読」「未読」と書けば、その行だけ変えられます。</p></div>
+  <div class="f"><span class="lbl">登録済みの作者を入れる（押すと下の欄の最後に作者名が入ります）</span>
+    <input id="mAQ" type="search" placeholder="作者を検索" autocomplete="off" aria-label="作者を検索">
+    <div class="apick" id="mPick"></div></div>
   <div class="f"><label for="mTxt">作者名を1行書いて、その下に作品を並べる（作者ごとに空行で区切る）</label>
     <textarea id="mTxt" style="font-family:inherit;font-size:16px;min-height:220px" placeholder="作者A
 作品タイトル1
@@ -336,7 +352,7 @@ body.hasbar .toast{bottom:170px}
 const K='shelf-memo-v1';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const APPS=['DLsite','FANZA','DMMブックス','コミックシーモア','BookLive!','Kindle','Komiflo','ebookjapan','楽天Kobo','紙の本'];
+const APPS=['DLsite','FANZA','DMMブックス','ブックウォーカー','コミックシーモア','BookLive!','Kindle','Komiflo','ebookjapan','楽天Kobo','紙の本'];
 const COLS=[[/fanza/i,'#e8383d'],[/komiflo/i,'#2bb3c0'],[/ピッコマ|piccoma/i,'#f0a500'],[/kindle|キンドル/i,'#2f6fd6'],[/walker|ウォーカー/i,'#00a0e9'],[/dmm/i,'#5b5b66'],[/dlsite/i,'#1d3d8f'],[/ameba|アメーバ/i,'#8bc34a'],[/u-?next|ユーネクスト/i,'#b5179e'],
  [/ジャンプ|jump/i,'#e2231a'],[/マガポケ/i,'#12a39a'],[/line/i,'#06c755'],[/シーモア/i,'#e8508c'],[/ebook|イーブック/i,'#8a3ffc'],[/booklive|ブックライブ/i,'#ff7a00'],[/kobo|楽天/i,'#bf0000'],[/紙/,'#8b5a2b']];
 const col=a=>{if(!a)return'#9a948a';for(const[r,c]of COLS)if(r.test(a))return c;let h=0;for(const ch of a)h=(h*37+ch.charCodeAt(0))%360;return`hsl(${h} 55% 50%)`};
@@ -550,7 +566,7 @@ function plusOne(id){
 }
 
 // editor
-let edTier='',editing=null,tmp=[],rate=0,delArmed=false;
+let aShowAll=false,mShowAll=false,edTier='',editing=null,tmp=[],rate=0,delArmed=false;
 function drawRate(){$('#iRate').innerHTML=[1,2,3,4,5].map(n=>`<button type="button" data-r="${n}" class="${n<=rate?'on':''}" aria-label="${n}点">★</button>`).join('')}
 function appField(p){
   const list=allApps();
@@ -572,6 +588,7 @@ function openEd(id){
   cover=okCover(b.cover)?b.cover:'';drawCover();drawCands([]);seq++;
   $('#cvHint').textContent=blocked()?NOTE:'新しく追加するときは、タイトルを入れると自動で探します。';
   delArmed=false;$('#del').textContent='削除';$('#del').style.display=editing?'':'none';
+  aShowAll=false;drawAuthorPick();
   drawRate();drawPur();showDup();$('#ov').classList.add('on');setTimeout(()=>$('#iTitle').focus(),50);
 }
 const closeEd=()=>$('#ov').classList.remove('on');
@@ -628,6 +645,25 @@ $('#dup').onclick=e=>{if(e.target.id==='dupOpen'){const d=findDup($('#iTitle').v
 $('#iTitle').addEventListener('input',showDup);
 $('#iTitle').oninput=e=>{const t=e.target.value;if(/^[ぁ-ヿー\s・ー]+$/.test(t)&&!editing)$('#iYomi').value=hira(t);if(!cover)drawCover()};
 $('#cancel').onclick=closeEd;
+// 作者の検索・選択と登録済み作品
+const chipList=(q,all,showAll,attr,allAttr)=>{let list=q?all.filter(a=>norm(a).includes(q)):all;const n=list.length,more=n>15&&!showAll;if(more)list=list.slice(0,15);
+  return list.length?`<div class="achips">${list.map(a=>`<button type="button" ${attr}="${esc(a)}">${esc(a)}</button>`).join('')}${more?`<button type="button" class="more" ${allAttr}>すべて表示（${n}人）</button>`:''}</div>`:''};
+const volTxt=b=>{const i=info(b);return (i.s.size?ranges(i.s)+'巻':'')+(b.status==='完結'?'・完結':'')};
+function drawAuthorPick(){
+  const v=$('#iAuthor').value.trim(),q=norm(v),all=authorList(),exact=all.find(a=>norm(a)===q);
+  if(exact)$('#aPick').innerHTML='<span class="aok">✓ 登録済みの作者です</span>';
+  else if(!all.length)$('#aPick').innerHTML='';
+  else{const c=chipList(q,all,aShowAll,'data-ap','data-apall');$('#aPick').innerHTML=c?`<span class="lbl">${q?'候補':'登録済みの作者から選ぶ'}</span>${c}`:(q?'<span class="hint" style="margin:0">新しい作者として登録されます</span>':'')}
+  const others=books.filter(b=>b!==editing);
+  const src=exact?others.filter(b=>norm(b.author)===q).sort((a,b)=>coll.compare(key(a),key(b))):others.slice().sort((a,b)=>(b.updated||0)-(a.updated||0)).slice(0,8);
+  $('#aWorks').innerHTML=src.length?`<span class="lbl">${exact?`${esc(exact)}の登録済み作品（${src.length}）`:'最近追加・更新した作品'}</span><ul>${src.map(b=>`<li><b>${esc(b.title)}</b><small>${esc(volTxt(b))}${!exact&&b.author?'・'+esc(b.author):''}</small></li>`).join('')}</ul>`:'';
+}
+$('#iAuthor').addEventListener('input',()=>{aShowAll=false;drawAuthorPick()});
+$('#aPick').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.apall!==undefined){aShowAll=true;drawAuthorPick();return}$('#iAuthor').value=b.dataset.ap;drawAuthorPick()};
+function drawMPick(){const c=chipList(norm($('#mAQ').value),authorList(),mShowAll,'data-mp','data-mpall');$('#mPick').innerHTML=c||(authorList().length?'<span class="hint" style="margin:0">見つかりません</span>':'<span class="hint" style="margin:0">まだ作者が登録されていません</span>')}
+$('#mAQ').addEventListener('input',()=>{mShowAll=false;drawMPick()});
+$('#mPick').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.mpall!==undefined){mShowAll=true;drawMPick();return}
+  const t=$('#mTxt'),v=t.value.replace(/\s+$/,'');t.value=(v?v+'\n\n':'')+b.dataset.mp+'\n';t.focus();t.setSelectionRange(t.value.length,t.value.length);mPreview()};
 $('#iTier').onclick=e=>{const p=e.target.closest('[data-pt]');if(!p)return;edTier=p.dataset.pt;$('#iTier').innerHTML=pickHTML(edTier)};
 $('#readAll').onclick=()=>{const m=Math.max(0,...tmp.map(p=>Math.max(+p.to||0,+p.from||0)));$('#iRead').value=m||'';$('#iPage').value=''};
 $('#ov').onclick=e=>{if(e.target.id==='ov')closeEd()};
@@ -704,7 +740,7 @@ function mPreview(){
   $('#mGo').disabled=!list.length;
   $('#mPrev').innerHTML=list.length?`<p class="sum">新規 ${nw}作品・登録済みに追加 ${list.length-nw}作品</p>`+list.map(e=>`<div><em class="${e.ex?'':'nw'}">${e.ex?'追加':'新規'}</em><b>${esc(e.title)}</b><small>${e.author?esc(e.author)+'・':''}${e.add.length?esc(ranges(new Set(e.add)))+'巻':e.ex?'追加する巻なし':'巻なし'}${e.status?'・'+e.status:''}${e.latest?'・'+(e.status==='完結'?'全':'既刊')+e.latest+'巻':''}・${(e.rf||def)==='read'?'既読':'未読'}</small></div>`).join(''):'';
 }
-$('#bulk').onclick=()=>{const cur=$('#mApp').value;$('#mApp').innerHTML=allApps().map(a=>`<option${a===cur?' selected':''}>${esc(a)}</option>`).join('');mPreview();$('#ovM').classList.add('on');setTimeout(()=>$('#mTxt').focus(),50)};
+$('#bulk').onclick=()=>{const cur=$('#mApp').value;$('#mApp').innerHTML=allApps().map(a=>`<option${a===cur?' selected':''}>${esc(a)}</option>`).join('');$('#mAQ').value='';mShowAll=false;drawMPick();mPreview();$('#ovM').classList.add('on');setTimeout(()=>$('#mTxt').focus(),50)};
 $('#mTxt').addEventListener('input',mPreview);
 $('#mAuth').addEventListener('change',mPreview);
 $('#mRead').onclick=e=>{const t=e.target.closest('[data-rd]');if(!t)return;for(const x of $('#mRead').children)x.classList.toggle('on',x===t);mPreview()};
