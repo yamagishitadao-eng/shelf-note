@@ -116,6 +116,15 @@ h2.ttl{font:400 22px/1.2 "Dela Gothic One",sans-serif;margin:4px 0 12px}
 .mprev em{font-style:normal;font-size:12px;font-weight:700;padding:0 6px;border-radius:6px;background:var(--soft);white-space:nowrap}
 .mprev em.nw{background:var(--red);color:#fff}
 .mprev small{color:var(--mute)}
+.wres:empty{display:none}
+.wres{display:grid;gap:4px;max-height:260px;overflow-y:auto;margin-top:4px}
+.wrow{display:flex;align-items:center;gap:10px;min-height:54px;padding:6px 8px;border:1.5px solid var(--line);border-radius:10px;background:var(--card)}
+.wrow .cover{width:30px;height:42px;padding:2px;border-radius:4px;flex:none}.wrow .cover span{font-size:8px}
+.wrow .wt{flex:1;display:grid;line-height:1.3}.wrow .wt b{font-size:15px}.wrow .wt small{font-size:12px;color:var(--mute)}
+.wrow .wb{display:flex;gap:4px;flex:none}
+.wrow .wb button{min-height:38px;padding:4px 10px;border-radius:8px;border:1.5px solid var(--ink);background:var(--card);font-weight:700;font-size:13px;white-space:nowrap}
+.wrow .wb button.p{background:var(--ink);color:var(--bg)}
+.wres .none{font-size:14px;color:var(--mute);padding:4px 2px}
 .apick:empty,.aworks:empty{display:none}
 .apick{display:grid;gap:4px;margin-top:4px}
 .achips{display:flex;flex-wrap:wrap;gap:6px;max-height:132px;overflow-y:auto}
@@ -290,6 +299,10 @@ body.hasbar .toast{bottom:170px}
   <div class="f"><span class="lbl">登録済みの作者を入れる（押すと下の欄の最後に作者名が入ります）</span>
     <input id="mAQ" type="search" placeholder="作者を検索" autocomplete="off" aria-label="作者を検索">
     <div class="apick" id="mPick"></div></div>
+  <div class="f"><label for="mWQ">登録済みの作品を検索（続編などを書くときに）</label>
+    <input id="mWQ" type="search" placeholder="作品名・作者で検索" autocomplete="off">
+    <div class="wres" id="mWRes"></div>
+    <p class="hint" style="margin:2px 0 0">「＋入れる」で下の欄の作者の下に作品名が入ります。そのあとに「2」などを書き足してください。「コピー」は作品名だけをコピーします。</p></div>
   <div class="f"><label for="mTxt">作者名を1行書いて、その下に作品を並べる（作者ごとに空行で区切る）</label>
     <textarea id="mTxt" style="font-family:inherit;font-size:16px;min-height:220px" placeholder="作者A
 作品タイトル1
@@ -741,8 +754,42 @@ function mPreview(){
   $('#mGo').disabled=!list.length;
   $('#mPrev').innerHTML=list.length?`<p class="sum">新規 ${nw}作品・登録済みに追加 ${list.length-nw}作品</p>`+list.map(e=>`<div><em class="${e.ex?'':'nw'}">${e.ex?'追加':'新規'}</em><b>${esc(e.title)}</b><small>${e.author?esc(e.author)+'・':''}${e.add.length?esc(ranges(new Set(e.add)))+'巻':e.ex?'追加する巻なし':'巻なし'}${e.status?'・'+e.status:''}${e.latest?'・'+(e.status==='完結'?'全':'既刊')+e.latest+'巻':''}・${(e.rf||def)==='read'?'既読':'未読'}</small></div>`).join(''):'';
 }
-$('#bulk').onclick=()=>{const cur=$('#mApp').value;$('#mApp').innerHTML=allApps().map(a=>`<option${a===cur?' selected':''}>${esc(a)}</option>`).join('');$('#mAQ').value='';mShowAll=false;drawMPick();mPreview();drawMWorks();$('#ovM').classList.add('on');setTimeout(()=>$('#mTxt').focus(),50)};
+$('#bulk').onclick=()=>{const cur=$('#mApp').value;$('#mApp').innerHTML=allApps().map(a=>`<option${a===cur?' selected':''}>${esc(a)}</option>`).join('');$('#mAQ').value='';mShowAll=false;$('#mWQ').value='';drawWRes();drawMPick();mPreview();drawMWorks();$('#ovM').classList.add('on');setTimeout(()=>$('#mTxt').focus(),50)};
 $('#mTxt').addEventListener('input',mPreview);
+// 登録済み作品の検索 → 入れる / コピー
+function drawWRes(){
+  const q=norm($('#mWQ').value);if(!q){$('#mWRes').innerHTML='';return}
+  const hit=books.filter(b=>[b.title,b.yomi,b.author].some(x=>norm(x).includes(q))).sort((a,b)=>coll.compare(key(a),key(b)));
+  if(!hit.length){$('#mWRes').innerHTML='<div class="none">見つかりません</div>';return}
+  $('#mWRes').innerHTML=hit.slice(0,30).map(b=>`<div class="wrow">${coverHTML(b)}<span class="wt"><b>${esc(b.title)}</b><small>${esc(b.author||'作者未登録')}・${esc(volTxt(b)||'巻なし')}</small></span><span class="wb"><button type="button" class="p" data-wi="${esc(b.id)}">＋入れる</button><button type="button" data-wc="${esc(b.id)}">コピー</button></span></div>`).join('')+(hit.length>30?`<div class="none">ほか${hit.length-30}作品。もう少し絞り込んでください</div>`:'');
+}
+function insertWork(b){
+  const t=$('#mTxt'),title=b.title,a=(b.author||'').trim();
+  const lines=t.value.replace(/\s+$/,'').split('\n');if(lines.length===1&&lines[0]==='')lines.length=0;
+  const bul=lines.some(l=>BUL.test(l.normalize('NFKC').trim())),block=!bul&&$('#mAuth').checked;
+  let pos=-1;
+  if(a&&(block||bul)){
+    // 同じ作者のまとまりを探して、その最後に入れる
+    let newBlock=true,inA=false;
+    for(let i=0;i<lines.length;i++){const l=lines[i].normalize('NFKC').replace(/\s+/g,' ').trim();
+      if(!l){newBlock=true;inA=false;continue}
+      const isHead=bul?!BUL.test(l):newBlock;newBlock=false;
+      if(isHead){inA=norm(l.replace(/^(作者|著者|作家|サークル)\s*[:：]\s*/,''))===norm(a);if(inA)pos=i;continue}
+      if(inA)pos=i}
+  }
+  const line=(bul?'・':'')+title;
+  if(pos>=0)lines.splice(pos+1,0,line);
+  else if(a&&(block||bul)){if(lines.length)lines.push('');lines.push(a,line);pos=lines.length-2}
+  else lines.push(line);
+  t.value=lines.join('\n')+'\n';
+  const idx=pos>=0?pos+1:lines.length-1,end=lines.slice(0,idx+1).join('\n').length;
+  t.focus();t.setSelectionRange(end,end);mPreview();drawMWorks();
+  toast(`「${title}」を入れました。続けて巻数や「2」などを書き足してください`);
+}
+$('#mWQ').addEventListener('input',drawWRes);
+$('#mWRes').onclick=async e=>{const i=e.target.closest('[data-wi]'),c=e.target.closest('[data-wc]');const b=books.find(x=>x.id===(i||c)?.dataset[i?'wi':'wc']);if(!b)return;
+  if(i){insertWork(b);return}
+  try{await navigator.clipboard.writeText(b.title);toast(`「${b.title}」をコピーしました`)}catch(err){toast('コピーできませんでした。「＋入れる」を使ってください')}};
 // まとめて登録：今書いている作者の登録済み作品を表示
 function curBulkAuthor(){
   const t=$('#mTxt'),txt=t.value,pos=t.selectionStart??txt.length,lines=txt.split(/\r?\n/);
