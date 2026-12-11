@@ -442,10 +442,12 @@ $('#rOk').onclick=()=>{clearInterval(rTimer);$('#rCard').classList.remove('spin'
   if(el){el.scrollIntoView({behavior:'smooth',block:'center'});el.style.borderColor='var(--red)';el.style.boxShadow='0 0 0 3px var(--red)';setTimeout(()=>{el.style.borderColor='';el.style.boxShadow=''},2500)}
   toast(`今日は「${rPick.title}」を読もう`)};
 // ===== ティア表 =====
-const TPAL=['#ff6b6b','#ffa94d','#ffd43b','#8ce99a','#74c0fc','#b197fc','#f783ac','#ced4da'];
-const DEF_T=[['S',0],['A',1],['B',2],['C',3],['D',4]].map(([l,i])=>({id:l,label:l,color:TPAL[i]}));
+const TPAL=['#ff6b6b','#ffa94d','#ffd43b','#8ce99a','#74c0fc','#b197fc','#f783ac','#ced4da','#e8b100'];
+const DEF_T=[['SS',8],['S',0],['A',1],['B',2],['C',3],['D',4]].map(([l,i])=>({id:l,label:l,color:TPAL[i]}));
 let tiers;try{tiers=JSON.parse(localStorage.getItem(K+'-tiers'))}catch(e){}
 if(!Array.isArray(tiers)||!tiers.length)tiers=DEF_T;
+// SSを一番上に追加（1回だけ。あとで消した場合は戻さない）
+try{if(localStorage.getItem(K+'-ss')!=='1'){if(!tiers.some(t=>t.label==='SS'||t.id==='SS'))tiers=[{id:'SS',label:'SS',color:TPAL[8]},...tiers];localStorage.setItem(K+'-tiers',JSON.stringify(tiers));localStorage.setItem(K+'-ss','1')}}catch(e){}
 const saveTiers=()=>{try{localStorage.setItem(K+'-tiers',JSON.stringify(tiers))}catch(e){}};
 const NOA='作者未登録';
 const authorOf=b=>(b.author||'').trim()||NOA;
