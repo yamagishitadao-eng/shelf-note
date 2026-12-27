@@ -218,6 +218,11 @@ h2.ttl{font:400 22px/1.2 "Dela Gothic One",sans-serif;margin:4px 0 12px}
 .dup.soft .dupH{color:#b7791f}
 .dup.shake{animation:dshake .35s}@keyframes dshake{0%,100%{transform:none}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
 #saveBtn.ng{background:var(--soft);border-color:var(--line);color:var(--mute)}
+.mwarn{display:grid;gap:2px;border:2px solid var(--red);border-radius:12px;padding:10px 12px;background:color-mix(in srgb,var(--red) 12%,var(--card));font-size:14px}
+.mwarn b{font:400 16px/1.3 "Dela Gothic One",sans-serif;color:var(--red);margin-bottom:2px}.mwarn small{color:var(--mute);margin-top:4px}
+.mwarn#mWarnTop{margin-top:8px}
+.mwarn.shake,.mprev.shake{animation:dshake .35s}
+.mprev em.ng{background:var(--red);color:#fff}
 .mprev em.hold{background:#b7791f;color:#fff}
 .simw button+button{margin-left:0}
 .mprev em.reg{background:#2f8f4e;color:#fff}
@@ -375,6 +380,7 @@ body.hasbar .toast{bottom:170px}
 作者B
 作品タイトル3
 シリーズ作品2 全4巻中2巻"></textarea>
+    <div class="mwarn" id="mWarnTop" hidden></div>
     <label class="chk"><input type="checkbox" id="mAuth" checked> まとまりの1行目を作者名として読む</label>
     <div class="aworks" id="mWorks"></div>
     <p class="hint">空行で区切ったまとまりごとに、1行目が作者名、2行目からが作品になります。作者を書かないときは上のチェックを外してください（全部の行が作品になります）。巻数を書かない作品は<b>全1巻</b>（完結・1巻を持っている）で登録します。シリーズものは「全6巻」（全部持っている）、「全6巻中3巻」（1〜3巻を持っている）、「1-3」のように書けます。「連載中」と書けば連載中になります。登録済みの作品には巻だけ書き足します。</p></div>
@@ -1008,10 +1014,13 @@ function parseLines(txt){
     return{...e,ex,sim,key:k,add:[...e.vols].filter(v=>!own.has(v)).sort((a,b)=>a-b)}});
 }
 let simMerge={},simNew=new Set();
-function mPreview(){
+const alsoVols=(e,ap)=>{if(!e.ex)return[];const va=volApp(e.ex);return [...e.vols].filter(v=>!e.add.includes(v)&&va.has(v)&&!String(va.get(v)).split('・').includes(ap)).sort((x,y)=>x-y)};
+const isDupEntry=(e,ap)=>!!e.ex&&!e.sim&&!e.add.length&&!alsoVols(e,ap).length;
+function mPreview(){mPreview0();const w=$('#mPrev .mwarn');$('#mWarnTop').innerHTML=w?w.innerHTML:'';$('#mWarnTop').hidden=!w}
+function mPreview0(){
   const list=parseLines($('#mTxt').value),nw=list.filter(e=>!e.ex).length,def=$('#mRead .on').dataset.rd;
   $('#mGo').disabled=!list.length;
-  $('#mPrev').innerHTML=list.length?`<p class="sum">新規 ${nw-list.filter(e=>e.sim).length}作品・登録済みに追加 ${list.length-nw}作品${list.some(e=>e.sim)?`・<span style="color:#b7791f">保留 ${list.filter(e=>e.sim).length}作品</span>`:''}</p>`+list.map(e=>`<div><em class="${e.sim?'hold':e.ex?'reg':'nw'}">${e.sim?'保留（似た作品あり）':e.ex?'登録済み → 追加':'新規'}</em><b>${esc(e.title)}</b>${e.ex&&normKey(e.ex.title)!==e.key?`<small>→「${esc(e.ex.title)}」に追加</small>`:''}${e.sim?`<span class="simw">似た作品「${esc(e.sim.title)}」が登録されているので、このままでは登録しません。どちらか選んでください。<button type="button" data-sm="${esc(e.key)}" data-sb="${esc(e.sim.id)}">同じ作品なので「${esc(e.sim.title)}」に追加</button><button type="button" data-snew="${esc(e.key)}">続編など別の作品として登録</button></span>`:''}<small>${e.author?esc(e.author)+'・':''}${e.add.length?esc(ranges(new Set(e.add)))+'巻':e.ex?(()=>{const va=volApp(e.ex),ap=$('#mApp').value,al=[...e.vols].filter(v=>va.has(v)&&!String(va.get(v)).split('・').includes(ap));return al.length?`${esc(ranges(new Set(al)))}巻は${esc(ap)}でも購入として記録`:'追加する巻なし'})():'巻なし'}${e.status?'・'+e.status:''}${e.latest?'・'+(e.status==='完結'?'全':'既刊')+e.latest+'巻':''}・${(e.rf||def)==='read'?'既読':'未読'}</small></div>`).join(''):'';
+  $('#mPrev').innerHTML=list.length?(()=>{const ap=$('#mApp').value,dd=list.filter(e=>isDupEntry(e,ap));return dd.length?`<div class="mwarn"><b>すでに登録されている作品が${dd.length}件あります</b>${dd.map(e=>`<span>・${esc(e.ex.title)}（${esc(ranges(owned(e.ex))||'巻なし')}${owned(e.ex).size?'巻':''}を持っている）</span>`).join('')}<small>新しく足す巻がないので、この${dd.length}件は登録しません。</small></div>`:''})()+`<p class="sum">新規 ${nw-list.filter(e=>e.sim).length}作品・登録済みに追加 ${list.filter(e=>e.ex&&!isDupEntry(e,$('#mApp').value)).length}作品${list.some(e=>isDupEntry(e,$('#mApp').value))?`・<span style="color:var(--red)">登録しない ${list.filter(e=>isDupEntry(e,$('#mApp').value)).length}作品</span>`:''}${list.some(e=>e.sim)?`・<span style="color:#b7791f">保留 ${list.filter(e=>e.sim).length}作品</span>`:''}</p>`+list.map(e=>`<div><em class="${e.sim?'hold':isDupEntry(e,$('#mApp').value)?'ng':e.ex?'reg':'nw'}">${e.sim?'保留（似た作品あり）':isDupEntry(e,$('#mApp').value)?'登録済み（登録しません）':e.ex?'登録済み → 追加':'新規'}</em><b>${esc(e.title)}</b>${e.ex&&normKey(e.ex.title)!==e.key?`<small>→「${esc(e.ex.title)}」に追加</small>`:''}${e.sim?`<span class="simw">似た作品「${esc(e.sim.title)}」が登録されているので、このままでは登録しません。どちらか選んでください。<button type="button" data-sm="${esc(e.key)}" data-sb="${esc(e.sim.id)}">同じ作品なので「${esc(e.sim.title)}」に追加</button><button type="button" data-snew="${esc(e.key)}">続編など別の作品として登録</button></span>`:''}<small>${e.author?esc(e.author)+'・':''}${e.add.length?esc(ranges(new Set(e.add)))+'巻':e.ex?(()=>{const va=volApp(e.ex),ap=$('#mApp').value,al=[...e.vols].filter(v=>va.has(v)&&!String(va.get(v)).split('・').includes(ap));return al.length?`${esc(ranges(new Set(al)))}巻は${esc(ap)}でも購入として記録`:'追加する巻なし'})():'巻なし'}${e.status?'・'+e.status:''}${e.latest?'・'+(e.status==='完結'?'全':'既刊')+e.latest+'巻':''}・${(e.rf||def)==='read'?'既読':'未読'}</small></div>`).join(''):'';
 }
 $('#bulk').onclick=()=>{simMerge={};simNew=new Set();const cur=$('#mApp').value;$('#mApp').innerHTML=allApps().map(a=>`<option${a===cur?' selected':''}>${esc(a)}</option>`).join('');$('#mAQ').value='';mShowAll=false;$('#mWQ').value='';drawWRes();drawMPick();mPreview();drawMWorks();$('#ovM').classList.add('on');setTimeout(()=>$('#mTxt').focus(),50)};
 $('#mTxt').addEventListener('input',mPreview);
@@ -1074,7 +1083,8 @@ $('#mRead').onclick=e=>{const t=e.target.closest('[data-rd]');if(!t)return;for(c
 $('#mClose').onclick=()=>$('#ovM').classList.remove('on');
 $('#ovM').onclick=e=>{if(e.target.id==='ovM')$('#ovM').classList.remove('on')};
 $('#mGo').onclick=()=>{
-  const all=parseLines($('#mTxt').value),list=all.filter(e=>!e.sim),held=all.length-list.length;if(!list.length){if(held)toast(`似た作品がある${held}作品は、どちらか選ぶまで登録しません`);return}
+  const ap0=$('#mApp').value,all=parseLines($('#mTxt').value),dups=all.filter(e=>isDupEntry(e,ap0)),list=all.filter(e=>!e.sim&&!dups.includes(e)),held=all.filter(e=>e.sim).length;
+  if(!list.length){const m=[dups.length?`すでに登録されている${dups.length}作品は登録しません`:'',held?`似た作品がある${held}作品は、どちらか選ぶまで登録しません`:''].filter(Boolean).join('。');if(m){toast(m);const w=$('#mWarnTop').hidden?$('#mPrev'):$('#mWarnTop');w.scrollIntoView({block:'center',behavior:'smooth'});w.classList.remove('shake');void w.offsetWidth;w.classList.add('shake')}return}
   const prev=before(),app=$('#mApp').value,now=Date.now(),def=$('#mRead .on').dataset.rd;let n=0;
   const toPur=vs=>{const r=[];for(const v of vs){const l=r.at(-1);if(l&&l.to===v-1)l.to=v;else r.push({app,from:v,to:v})}return r};
   for(const e of list){
@@ -1087,7 +1097,7 @@ $('#mGo').onclick=()=>{
     if((e.rf||def)==='read'){const o=owned(b);b.read=o.size?Math.max(...o):0;b.page=''}b.updated=now;
   }
   $('#ovM').classList.remove('on');$('#mTxt').value='';
-  commit(prev,`${list.length}作品を登録しました${held?`（似た作品がある${held}作品は登録していません）`:''}`);
+  commit(prev,`${list.length}作品を登録しました${dups.length||held?`（${[dups.length?`登録済みの${dups.length}作品`:'',held?`似た作品がある${held}作品`:''].filter(Boolean).join('と')}は登録していません）`:''}`);
 };
 $('#bk').onclick=()=>{$('#bTxt').value=json();$('#ovB').classList.add('on')};
 $('#bClose').onclick=()=>$('#ovB').classList.remove('on');
